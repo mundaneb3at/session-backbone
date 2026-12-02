@@ -8,7 +8,10 @@ auditable ledgers. It exists because session archives rot quietly: claims of "do
 restated without evidence, counters drift from the data, and partial writes corrupt
 downstream reports.
 
-The contract, which every tool here enforces rather than documents:
+## What it does
+
+The contract. Points 1 to 3 are enforced by the canonical modes of `export-convert.py`,
+through `owner_events.py`. Point 4 applies to every tool:
 
 1. **Every line gets a receipt.** Each physical input line receives exactly one disposition
    receipt — emitted, suppressed, rejected, dropped, or contributed — with a reason code and
@@ -22,15 +25,65 @@ The contract, which every tool here enforces rather than documents:
 4. **Nothing is invented.** Provenance-only status labels (`claimed-done@<session>`, never a
    bare "done"), no fabricated timestamps, no semantic fields synthesized from thin inputs.
 
+### The tools
+
+| tool | one line |
+|---|---|
+| `census.py` | Full file-tree census with a disposition ledger (keep/move/archive/junk/gated), git-tracking flags, a robocopy cross-check, and an `--assert-complete` gate that fails on any unassigned path |
+| `export-convert.py` | Chat-app export → per-conversation prompt markdown (legacy mode, explicitly lossy), plus the canonical modes that implement the receipt/atomic-publish contract over raw JSONL or prebuilt occurrences |
+| `threads-build.py` | Builds a THREADS ledger from a session catalog + topic files + prompt estate. Status is provenance only — a claim is always attributed to the session that made it, and conflicting claims are shown as conflicts, both sides |
+| `threads-query.py` | Ranked query over the threads JSONL (token coverage, then recency), with an explicit fallback line when nothing matches |
+| `prompt-cluster.py` | Greedy token-set clustering of repeated instructions across sessions (O(n²), documented ceiling ~10,000 prompts), reporting verbatim samples with session provenance |
+| `map-history.py` | Recurrence ledger across heterogeneous history lanes (prompts, quotes, close rows, legacy handoffs, session notes, canonical events) with noise stripping, resume-echo collapse, evidence grading, and a citation checker that flags transposed or superseded references |
+| `owner_events.py` | Shared canonical-event model: the dependency-free schema executor and runtime validator behind the contract |
+| `producer_stamp.py` | Shared `producer-status` stamp used by `threads-build.py` and `map-history.py` |
+
+## Diagram
+
+Which tool reads what, and what it writes:
+
+```mermaid
+flowchart LR
+    tree[("file tree")] --> census["census.py"] --> censusout["census.csv<br/>warnings.csv<br/>census-summary.md"]
+    chat[("conversations.json")] --> legacy["export-convert.py<br/>legacy mode"] --> estate["prompt markdown<br/>one file per conversation"]
+    estate --> cluster["prompt-cluster.py"] --> clusters["clusters.md"]
+    estate --> build["threads-build.py"]
+    catalog[("session catalog JSONL")] --> build
+    topics[("topic files and registry")] --> build
+    build --> threads["THREADS.md<br/>threads.jsonl"] --> query["threads-query.py"]
+    raw[("raw JSONL")] --> canon["export-convert.py<br/>canonical mode"] --> bundle["bundle with events.jsonl"]
+    model["owner_events.py"] -.-> canon
+    model -.-> history["map-history.py"]
+    bundle --> history
+    catalog --> history
+    notes[("prompts, quotes,<br/>handoffs, notes")] --> history
+    history --> map["MAP-HISTORY.md"]
+    stamp["producer_stamp.py"] -.-> build
+    stamp -.-> history
+```
+
+Solid arrows are data. Dotted arrows are shared modules.
+
+How canonical mode publishes all or nothing (`export-convert.py` calling `owner_events.py`):
+
+```mermaid
+flowchart TD
+    input[("input JSONL")] --> capture["capture_input<br/>bytes read once"]
+    capture --> occ["occurrences_from_raw_bytes<br/>or read_occurrences_bytes"]
+    occ --> exists{"output directory<br/>already exists?"}
+    exists -->|yes| fail["exit 2, no bundle"]
+    exists -->|no| norm["normalize_occurrences<br/>events, receipts, counters"]
+    norm --> temp["write all files to a temporary directory"]
+    temp --> drift{"verify_input_unchanged"}
+    drift -->|changed| clean["remove the temporary directory"] --> fail
+    drift -->|same| publish["rename into place"]
+```
+
+## How to run it
+
 Python 3.8+, no dependencies, no build step.
 
-**Windows only.** That is the only platform CI covers, and the only one this has been run
-on. `census.py` shells out to `robocopy` (falling back to `scandir` when absent) and to
-`git` (tolerated when absent); there are no other platform-specific calls, so Linux and
-macOS may well work — but they are untested, and until CI covers them treat them as
-unsupported rather than trusting that sentence.
-
-## Quickstart
+### Quickstart
 
 Run from the repository root. Everything below uses only the committed `fixtures/` — no real
 data is required or included.
@@ -59,25 +112,40 @@ Fixture-driven example invocations (safe to run; they write into `fixtures/_self
 (The census fixture command intentionally exits 1: it demonstrates the `--assert-complete`
 gate catching one unassigned file, `lonely.txt`.)
 
-## The tools
+## How it is checked
 
-| tool | one line |
-|---|---|
-| `census.py` | Full file-tree census with a disposition ledger (keep/move/archive/junk/gated), git-tracking flags, a robocopy cross-check, and an `--assert-complete` gate that fails on any unassigned path |
-| `export-convert.py` | Chat-app export → per-conversation prompt markdown (legacy mode, explicitly lossy), plus the canonical modes that implement the receipt/atomic-publish contract over raw JSONL or prebuilt occurrences |
-| `threads-build.py` | Builds a THREADS ledger from a session catalog + topic files + prompt estate. Status is provenance only — a claim is always attributed to the session that made it, and conflicting claims are shown as conflicts, both sides |
-| `threads-query.py` | Ranked query over the threads JSONL (token coverage, then recency), with an explicit fallback line when nothing matches |
-| `prompt-cluster.py` | Greedy token-set clustering of repeated instructions across sessions (O(n²), documented ceiling ~10,000 prompts), reporting verbatim samples with session provenance |
-| `map-history.py` | Recurrence ledger across heterogeneous history lanes (prompts, quotes, close rows, legacy handoffs, session notes, canonical events) with noise stripping, resume-echo collapse, evidence grading, and a citation checker that flags transposed or superseded references |
-| `owner_events.py` | Shared canonical-event model: the dependency-free schema executor and runtime validator behind the contract |
+The seven commands at the top of the quickstart are the checks: six self-tests and the unittest
+suite. CI (`.github/workflows/ci.yml`) runs all seven on `windows-latest`.
 
-## Input contracts (the load-bearing details)
+### Verified self-test assertion counts
+
+census 18 · threads-build 30 · threads-query 10 · prompt-cluster 16 · export-convert 15 ·
+map-history 67 · unittest suite: 14 tests.
+
+Self-tests rewrite files under `fixtures/_selftest/`, so run them in a scratch clone or leave
+those changes out of a commit.
+
+## Limits
+
+- **Windows only.** That is the only platform CI covers, and the only one this has been run
+  on. `census.py` shells out to `robocopy` (falling back to `scandir` when absent) and to
+  `git` (tolerated when absent); there are no other platform-specific calls, so Linux and
+  macOS may well work — but they are untested, and until CI covers them treat them as
+  unsupported rather than trusting that sentence.
+- Legacy chat-export conversion is lossy by design (details below).
+- `prompt-cluster.py` is O(n²), with a documented ceiling of about 10,000 prompts.
+- A canonical run that gets input but extracts no events reports `PASS_EMPTY_COVERAGE` in
+  `summary.json`, not `PASS`. Check `result` before using a bundle.
+
+## Reference
+
+### Input contracts (the load-bearing details)
 
 All text I/O is explicit UTF-8 (BOM tolerated where documented). Malformed rows are counted
 and skipped, never silently dropped — the counts appear in the `SUMMARY:` JSON line every
 tool prints last.
 
-### census.py
+#### census.py
 
 - `--root` is the tree; the root itself is emitted as path `.`. `--exclude` matches an entry
   name at any depth; excluded directories record `child_count=N` and are not descended into.
@@ -90,7 +158,7 @@ tool prints last.
 - `git ls-files` runs once for tracked flags; the robocopy cross-check (Windows) reports
   count mismatches as warnings, and exclusion asymmetry is explicitly not treated as loss.
 
-### export-convert.py
+#### export-convert.py
 
 - Legacy mode (`--export conversations.json --out DIR [--min-date]`) accepts a conversations
   array or an object containing one, extracts human text only, and stays **explicitly
@@ -108,7 +176,7 @@ tool prints last.
   The schema's `x-uniqueBy` / `x-equalCardinality` / `x-derivationCardinality` clauses are
   normative and enforced by both the schema executor and the runtime validator.
 
-### threads-build.py
+#### threads-build.py
 
 - Catalog is tolerant JSONL; rows without a slug are counted and skipped. A goals list uses
   per-goal verdict handling; otherwise a non-empty `status_claimed` emits one
@@ -128,7 +196,7 @@ tool prints last.
   *existing* `--out` file `FAILED (marked stale …)` in place, body untouched, so a dead producer
   can't leave a stale report looking current.
 
-### threads-query.py / prompt-cluster.py
+#### threads-query.py / prompt-cluster.py
 
 - Query ranking: query-token coverage, then ISO-date recency, then normalized goal, then
   slug. No hit prints `NO-MATCH`; a fallback search command is always printed last.
@@ -137,7 +205,7 @@ tool prints last.
   verbatim samples with session IDs. The report ends with the unclustered percentage —
   the honest remainder, not a hidden one.
 
-### map-history.py
+#### map-history.py
 
 - Lanes: close rows (outcome authority), pre-cutover prompt/quote corpora, legacy close
   handoffs, session notes, and strict canonical events (`--canonical-events`; invalid or
@@ -158,7 +226,7 @@ tool prints last.
 - Output carries the same `producer-status` stamp as `threads-build.py`, marked `FAILED` in
   place on a mid-run error.
 
-## Repository layout
+### Repository layout
 
     fixtures/            synthetic inputs used by every self-test (no real data)
     fixtures/_selftest/  reference outputs + scratch dirs the fixture commands write into
@@ -167,10 +235,9 @@ tool prints last.
     tests/               unittest suite + frozen capture-integrity fixtures (hash-pinned
                          under tests/fixtures/capture_integrity/AUTHORITY.json)
 
-## Verified self-test assertion counts
+## For coding agents
 
-census 18 · threads-build 30 · threads-query 10 · prompt-cluster 16 · export-convert 15 ·
-map-history 67 · unittest suite: 14 tests.
+See [AGENTS.md](./AGENTS.md).
 
 ## License
 
