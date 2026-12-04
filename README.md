@@ -1,5 +1,11 @@
 # session-backbone
 
+<!-- mobile-diagram -->
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagram-mobile-dark.svg">
+  <img src="docs/diagram-mobile-light.svg" width="360" alt="Session record path">
+</picture></p>
+
 ![CI](https://github.com/mundaneb3at/session-backbone/actions/workflows/ci.yml/badge.svg)
 
 A small, deterministic, **standard-library-only** Python toolchain that turns AI-assistant
