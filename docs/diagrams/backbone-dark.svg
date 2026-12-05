@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420" role="img" aria-labelledby="title description">
+  <title id="title">Session Backbone — Auditable Session Ledger</title>
+  <desc id="description">Session exports pass an integrity check, convert into structured records, and feed a searchable thread ledger.</desc>
+  <rect width="600" height="420" rx="16" fill="#0f1115"/>
+  <text x="300" y="40" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" text-anchor="middle">Session Backbone — Audit Pipeline</text>
+  <rect x="200" y="52" width="200" height="3" rx="1.5" fill="#22d3ee"/>
+
+  <rect x="36" y="72" width="528" height="84" rx="12" fill="#161b22" stroke="#22d3ee" stroke-width="2"/>
+  <rect x="36" y="72" width="8" height="84" rx="4" fill="#22d3ee"/>
+  <text x="64" y="106" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">1. Session Export</text>
+  <text x="64" y="135" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="16">Raw AI transcripts and file-tree snapshots</text>
+
+  <path d="M300 156 V178" fill="none" stroke="#22d3ee" stroke-width="3"/>
+  <path d="M292 174 L300 185 L308 174 Z" fill="#22d3ee"/>
+
+  <rect x="36" y="186" width="528" height="84" rx="12" fill="#161b22" stroke="#22d3ee" stroke-width="2"/>
+  <rect x="36" y="186" width="8" height="84" rx="4" fill="#22d3ee"/>
+  <text x="64" y="220" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">2. Integrity Check + Convert</text>
+  <text x="64" y="249" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="16">export-convert.py and census.py verify each tree</text>
+
+  <path d="M300 270 V292" fill="none" stroke="#fbbf24" stroke-width="3"/>
+  <path d="M292 288 L300 299 L308 288 Z" fill="#fbbf24"/>
+
+  <rect x="36" y="300" width="528" height="84" rx="12" fill="#161b22" stroke="#fbbf24" stroke-width="2"/>
+  <rect x="36" y="300" width="8" height="84" rx="4" fill="#fbbf24"/>
+  <text x="64" y="334" fill="#fbbf24" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">3. Searchable Thread Ledger</text>
+  <text x="64" y="363" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="16">threads-build.py + threads-query.py trace open work</text>
+</svg>
