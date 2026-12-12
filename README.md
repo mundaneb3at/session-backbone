@@ -7,16 +7,37 @@ Work scattered across dozens of AI sessions turns into a black box, so these std
   <img width="480" src="docs/diagrams/backbone-light.svg" alt="A session export passes an integrity check and becomes converted records.">
 </picture>
 
-- **What:** Python 3 (stdlib) CLI tools to verify exports, convert transcripts, and query a cross-session thread ledger (`mundaneb3at/session-backbone`).
-- **How:** `export-convert.py`, `census.py`, `threads-build.py`, and `threads-query.py` turn raw session exports into integrity-checked, searchable records.
-- **Run:** `python3 -m unittest discover -s tests` (expects exit `0` on synthetic fixtures; never run on real personal exports).
+| Proof | Number | Check it yourself |
+|---|---|---|
+| Unit tests | **14 pass** | `python -m unittest discover -s tests` |
+| Built-in self-test assertions | **156 pass** across 6 scripts | `python <script>.py --self-test` |
+| Dependencies | Python 3 standard library | read the imports |
+
+## Run one check
+
+```
+python threads-query.py --self-test
+```
+
+Ends with `SELF-TEST PASS: 10 assertions`. Fixtures are synthetic.
+
+## What is in here
+
+| File | What it does |
+|---|---|
+| `export-convert.py` | Converts claude.ai export conversations into Markdown |
+| `census.py` | Full file-tree census; flags files with no disposition |
+| `threads-build.py` / `threads-query.py` | Builds a work-state ledger that records where each claim came from, then queries it |
+| `prompt-cluster.py` | Finds repeated, expensive instructions |
+| `map-history.py` | Ledger of what keeps recurring across sessions |
+| `owner_events.py`, `schemas/` | Event normalization and record shapes |
+
+## Why this exists
+
+- A "done" written by one session is only a claim. The ledger shows `claimed-done@<source>`, so you know who said it.
+- A ledger built from partial history looks complete. `map-history.py` exits `2` when the older records fail to load. Its self-test prints two `FAIL:` lines on purpose to show that.
 
 Interactive 3D view: [mundaneb3at.github.io/showroom](https://mundaneb3at.github.io/showroom/)
-
-## Pilot Architecture
-
-- **Scope & boundary:** Offline stdlib pipeline over synthetic session fixtures; deterministic integrity checks and ledger builds separate audit records from model summaries.
-- **Verification contract:** Exit-`0` unittest suite and reproducible file-tree census; see [Pilot Architecture](docs/PILOT-ARCHITECTURE.md).
 
 ## Deep Docs
 
@@ -24,3 +45,4 @@ Interactive 3D view: [mundaneb3at.github.io/showroom](https://mundaneb3at.github
 - [Usage & Quick-Check Matrix](docs/USAGE.md#session-backbone)
 - [Verification & Provenance](docs/VERIFICATION.md#session-backbone)
 - [Receipt-Checked Routing & Audit Playbooks](docs/PLAYBOOKS.md)
+- [Scope and verification boundary](docs/PILOT-ARCHITECTURE.md)

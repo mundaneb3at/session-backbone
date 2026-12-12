@@ -1,3 +1,8 @@
+"""Capture-integrity tests (14): raw-line accounting, timestamp rules, strict schemas,
+an independent oracle and a mutation matrix, all on synthetic fixtures.
+
+Run from the repo root: python -m unittest discover -s tests
+"""
 from __future__ import annotations
 
 import copy

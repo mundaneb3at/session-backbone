@@ -17,7 +17,7 @@ so the .md stays regenerable (this script is its only writer -- never hand-edit 
 
 Python 3 standard library only. Deterministic: same inputs + same --now => byte-identical output.
 """
-import argparse, hashlib, json, re, string, sys
+import argparse, hashlib, json, os, re, string, sys
 from collections import Counter
 from pathlib import Path
 
@@ -146,7 +146,7 @@ def load_close_rows(catalog, stats):
     return items, outcomes
 
 
-# Harness-injected text that arrives in the user role but is not Bardia's words. Per
+# Harness-injected text that arrives in the user role but is not the user's words. Per
 # incident_workflow_jsonl-user-prompt-mining-noise: STRIP leading blocks, never drop the whole
 # message on a prefix match -- 12 measured messages carry genuine typed text AFTER a noise block,
 # and a prefix-drop filter silently ate 3 real prompts from its own session.
@@ -330,7 +330,7 @@ def load_prompts(path, stats, key, workspace_only=True):
         # not conversations. Counting them as "lost sessions" is what inflated the loss 5x.
         if workspace_only and cwd:
             low = cwd.lower().replace("/", "\\")
-            if "desktop\\main" not in low:
+            if "\\" + WORKSPACE_NAME.lower() + "\\" not in low.rstrip("\\") + "\\":
                 stats["dropped_non_workspace"] += 1
                 continue
         text = strip_noise(text)
@@ -345,24 +345,29 @@ def load_prompts(path, stats, key, workspace_only=True):
     return items
 
 
-BARDIA_MARK = re.compile(r"^>\s*\*\*Bardia:\*\*\s*(.*)$")
+# Workspace folder name (a path component of a prompt's cwd; the `project:` value of a session
+# note) and the speaker label of the user's own turns in session notes. Env-overridable so the
+# tool fits any layout; the defaults match the shipped fixtures.
+WORKSPACE_NAME = os.environ.get("MAP_HISTORY_WORKSPACE", "main")
+SPEAKER_LABEL = os.environ.get("MAP_HISTORY_SPEAKER", "User")
+SPEAKER_MARK = re.compile(r"^>\s*\*\*" + re.escape(SPEAKER_LABEL) + r":\*\*\s*(.*)$")
 FM_PROJECT = re.compile(r"^project:\s*(\S+)", re.M)
 
 
-def bardia_turns(text):
-    """Extract ONLY Bardia's quoted turns from a session note.
+def speaker_turns(text):
+    """Extract ONLY the user's quoted turns from a session note.
 
-    The note format is: his turn as `> **Bardia:** ...` continued on further `>` lines, then Claude's
+    The note format is: the user's turn as `> **User:** ...` (label: SPEAKER_LABEL) continued on further `>` lines, then Claude's
     reply as ORDINARY UNQUOTED paragraphs. A first version matched from the marker up to the next
     `> **` and therefore swallowed every unquoted Claude paragraph in between -- 5.9 MB of
-    "Bardia's recurring asks" that was substantially Claude's own prose. That is the AI-text leak
+    "the user's recurring asks" that was substantially Claude's own prose. That is the AI-text leak
     incident_workflow_jsonl-user-prompt-mining-noise warns about: never attribute transcript-slice
-    text to Bardia without checking who authored it. So: consecutive `>` lines only, stop at the
+    text to the user without checking who authored it. So: consecutive `>` lines only, stop at the
     first unquoted line.
     """
     out, cur = [], None
     for line in text.splitlines():
-        m = BARDIA_MARK.match(line)
+        m = SPEAKER_MARK.match(line)
         if m:
             if cur is not None:
                 out.append(" ".join(cur))
@@ -385,7 +390,7 @@ def load_session_notes(directory, stats, workspace_only=True):
     """Per-session notes written before the catalog existed -- the largest surviving pre-July record.
 
     2,537 of these were swept into _archive on 2026-07-04 and not read since. Each carries YAML
-    frontmatter plus verbatim `> **Bardia:**` turns, and 2,402 distinct session UUIDs appear in them
+    frontmatter plus verbatim `> **User:**` turns, and 2,402 distinct session UUIDs appear in them
     against ZERO surviving raw transcripts, so for those sessions this is the only record that exists.
     Only the workspace notes are loaded by default: 1,813 of the 2,537 have project `AppData-Local-Temp`
     (background/subagent scratch), the same machine-run population that inflated the loss estimate ~5x.
@@ -403,7 +408,7 @@ def load_session_notes(directory, stats, workspace_only=True):
             continue
         head = text[:600]
         proj = (FM_PROJECT.search(head).group(1) if FM_PROJECT.search(head) else "").strip("\"'")
-        if workspace_only and proj != "main":
+        if workspace_only and proj != WORKSPACE_NAME:
             stats["notes_skipped_non_workspace"] += 1
             continue
         m = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", text, re.I)
@@ -413,7 +418,7 @@ def load_session_notes(directory, stats, workspace_only=True):
             continue
         stats["session_notes_files"] += 1
         turns = 0
-        for turn in bardia_turns(text):
+        for turn in speaker_turns(text):
             body = " ".join(strip_noise(turn).split())
             if len(body) < 40:
                 continue
@@ -529,9 +534,9 @@ def load_quotes(path, stats, key):
 def seeded_threads(items, seeds):
     """Track specifically-named threads by keyword, over CLOSE ROWS ONLY.
 
-    WHY a second method: generic clustering is lexical, so a thread Bardia describes in varied prose
+    WHY a second method: generic clustering is lexical, so a thread the user describes in varied prose
     ("Gym chest built+verified", "Pinned the misfiled chest row") never groups, and the ledger
-    silently omits loops he explicitly cares about. WHY close rows only: an independent measurement
+    silently omits loops the user explicitly cares about. WHY close rows only: an independent measurement
     pass found keyword search over the prompt corpora is 75-95% artifact -- 381 raw "migration" hits
     collapsed to ~12 real ones once bare `public\\` path mentions and swarm-dispatch boilerplate were
     dropped, whereas the close-row lane gave 5/5 and 7/7 clean, duplicate-free hits. Hand-authored
@@ -755,7 +760,7 @@ def summarize(group):
             if m["handoff"]:
                 root = m["handoff"]
                 break
-    # Distinct DAYS is the honest recurrence unit, not distinct sessions. Bardia runs several
+    # Distinct DAYS is the honest recurrence unit, not distinct sessions. The user runs several
     # concurrent sessions, so one ask fans out to 2-3 sibling session ids within minutes; counting
     # sessions scored that as recurrence. A reviewer found 14 of 21 clusters were single-day fanout.
     # This is the third inflation mechanism in this corpus, after resume-echo and harness noise.
@@ -1345,11 +1350,11 @@ def self_test():
             # primitive-close lane: the only surviving record of pre-catalog session OUTCOMES
             (summary["legacy_close_files"] == 1, "legacy close handoff not parsed: "
                                                  + str(summary.get("legacy_close_files"))),
-            # session notes: Bardia's quoted turns only. The unquoted Claude paragraph in the fixture
+            # session notes: the user's quoted turns only. The unquoted Claude paragraph in the fixture
             # must NOT appear, and the noise-only / too-short turns must be dropped.
-            (bardia_turns("> **Bardia:** ask one\n> continued\n\nClaude reply here\n\n"
-                          "> **Bardia:** ask two\n")
-             == ["ask one continued", "ask two"], "Bardia-turn extraction wrong"),
+            (speaker_turns(f"> **{SPEAKER_LABEL}:** ask one\n> continued\n\nClaude reply here\n\n"
+                           f"> **{SPEAKER_LABEL}:** ask two\n")
+             == ["ask one continued", "ask two"], "speaker-turn extraction wrong"),
             (summary["note_turns"] == 2, "expected 2 usable fixture turns, got "
                                          + str(summary.get("note_turns"))),
             (not any("CLAUDE's text" in " ".join(r["exemplars"]) for r in rows),
@@ -1441,7 +1446,7 @@ def parser():
     p.add_argument("--seeds", help="optional {thread name: [keywords]} json, matched over close rows")
     p.add_argument("--memory-dir", help="memory .md dir; verifies each row's root-caused citation")
     p.add_argument("--legacy-close", help="primitive-close handoff dir (pre-catalog session outcomes)")
-    p.add_argument("--session-notes", help="archived per-session note dir (verbatim Bardia turns)")
+    p.add_argument("--session-notes", help="archived per-session note dir (verbatim `> **User:**` turns; label: MAP_HISTORY_SPEAKER)")
     p.add_argument("--out", help="MAP-HISTORY.md output path")
     p.add_argument("--min-sessions", type=int, default=2, help="min distinct sessions (default 2)")
     p.add_argument("--top", type=int, default=20, help="threads detailed in the report (default 20)")

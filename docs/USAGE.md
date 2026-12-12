@@ -1,24 +1,29 @@
 # Usage & Quick-Check Matrix (Pins 1, 3, 4, 6)
 
-All commands run from the respective repository root using Python 3 standard library only (no external packages required).
+Run each command from the repository root. `brain-index`, `coach-cue-engine` and `session-backbone` use the Python 3 standard library only (no external packages); `ai-courier` is PowerShell (Windows). The other two pins document their checks in their own repos: `codex-token-tracker` runs `npm test` (Node, no packages) and `ai-starter-kit` has a `setup.ps1` smoke run (see [VERIFICATION.md](VERIFICATION.md)).
 
 ## `ai-courier`
 
-```sh
-python3 -m unittest discover -s tests
+ai-courier is PowerShell, not Python, and ships no unit suite.
+
+```powershell
+powershell -NoProfile -File peer-side\canary.ps1
 ```
 
-- **Expected:** Exit code `0`, 3 tests.
-- **Checks:** Declared contents are accepted; a modified payload is refused; an undeclared file is refused.
+- **Expected:** the results described in `peer-side\canary\EXPECTED.md` (a hostile test drop and a clean one). The host-side twin is `host-side\canary.ps1`.
+- **Install check:** `powershell -NoProfile -File peer-side\doctor.ps1` (see `peer-side/INSTALL.md`).
+- **Checks:** `peer-side\update.ps1` verifies the release signature with `ssh-keygen -Y verify`, compares every file's SHA-256 with the signed manifest, and refuses modified or undeclared files.
 
 ## `brain-index`
 
 ```sh
-python3 -m unittest discover -s tests
+python3 brain-index/test-classify-rules.py
+python3 brain-index/test-or-fallback.py
 ```
 
-- **Expected:** Exit code `0`, 3 tests.
-- **Checks:** Exact query returns the matching title and passage; an absent word and a word fragment return nothing.
+- **Expected:** both exit `0` and print `PASS`.
+- **Full check:** the 10 steps in `.github/workflows/ci.yml` build a synthetic index (`python3 brain-index/brain.py build --full`), run the coverage gate against a deliberately broken copy, and run a 3-query search smoke (`smoke-find.py`). `test-coverage-gate.py` and `smoke-find.py` need that built index; without it they exit `1`.
+- **Search:** a local SQLite FTS5 full-text index; an OR fallback still returns rows when no single note matches every word.
 
 ## `coach-cue-engine`
 
@@ -26,8 +31,8 @@ python3 -m unittest discover -s tests
 python3 -m unittest discover -s tests
 ```
 
-- **Expected:** Exit code `0`, 3 tests.
-- **Checks:** First delivery records a receipt; a repeat claim leaves the delivery count at 1; a distinct cue ID records a second delivery.
+- **Expected:** exit `0`, 27 tests.
+- **Checks:** the freshness window, midnight and DST handling; duplicate cue IDs and wrong-date plans fail closed; a claim is durable and a second claim loses; a sent cue is skipped after a restart; a timeout is marked ambiguous and never retried. The tests use a stand-in for the Discord webhook, so no real message is sent.
 
 ## `session-backbone`
 
@@ -35,7 +40,7 @@ python3 -m unittest discover -s tests
 python3 -m unittest discover -s tests
 ```
 
-- **Expected:** Exit code `0` and at least one passing test.
+- **Expected:** exit `0`, 14 tests (about 20 s).
 - **Core CLI entry points:**
   - `export-convert.py` — verify and convert a fixture export.
   - `census.py` — emit a repository file-tree census.
