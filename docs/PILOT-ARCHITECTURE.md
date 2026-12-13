@@ -18,7 +18,7 @@ Each tool separates **deterministic execution** (code that enforces an invariant
 | `codex-token-tracker` | Idempotent aggregation of `token_count` / `rate_limits` JSONL events; reconciled model totals; read-only over logs. | Choosing which model or budget tier to run next. |
 | `brain-index` | Local SQLite FTS5 full-text index over local notes; CI shows the coverage gate passing on the built index and firing on a deliberately broken one. | Deciding how to organize or synthesize retrieved notes. |
 | `coach-cue-engine` | Stable cue-ID claim gate: first claim delivers and writes a receipt; repeat claim is skipped. | Scheduling policy, wording, and restart/transport recovery. |
-| `ai-starter-kit` | Non-overwriting `setup.ps1` scaffold + three-way `update-kit.ps1` merge plan with archive backup. | Tool-specific read sandboxing (documented in [SECURITY-MODEL.md](SECURITY-MODEL.md)). |
+| `ai-starter-kit` | Non-overwriting `setup.ps1` scaffold + three-way `update-kit.ps1` merge plan with archive backup. | Tool-specific read sandboxing (documented in [SECURITY-MODEL.md](https://github.com/mundaneb3at/ai-starter-kit/blob/master/docs/SECURITY-MODEL.md)). |
 | `session-backbone` | Stdlib integrity verification, structured transcript conversion, and searchable thread ledger generation. | Interpreting open threads and prioritizing follow-up work. |
 
 ## 3. Pilot API & Integration Contracts
@@ -34,7 +34,7 @@ Where a component exposes a local CLI, JSON output, or localhost HTTP dashboard:
 
 Every staged pin carries a minimal, reproducible verification contract:
 
-1. **Smoke command:** Each repo documents its check in [VERIFICATION.md](VERIFICATION.md). The Python and Node suites exit `0` from a clean checkout (the session-backbone suite takes about 20 s); `ai-courier` ships PowerShell canaries instead of a unit suite.
+1. **Smoke command:** Each repo documents its check in [VERIFICATION.md](VERIFICATION.md). The Python and Node suites exit `0` from a clean checkout (the session-backbone suite takes about 20 s); `ai-courier` ships a PowerShell library self-test, a unit suite under `tests/` and two canaries.
 2. **Fixture-backed assertions:** Covers both the happy path and the core refusal/idempotency path.
 3. **Honest provenance:** Distinguishes between sealed local runs, synthetic smoke tests, and pending release-candidate checks (see [VERIFICATION.md](VERIFICATION.md)).
 4. **Showroom link:** Interactive 3D views live on the static portfolio at [mundaneb3at.github.io/showroom](https://mundaneb3at.github.io/showroom/); GitHub READMEs stay static, lightweight, and JavaScript-free.

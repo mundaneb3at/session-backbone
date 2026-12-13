@@ -31,37 +31,48 @@ def frontmatter_block(fields, status="ok"):
     return "\n".join(lines) + "\n"
 
 
-def mark_stale(path, style):
-    """Patch the producer-status marker in an existing file to FAILED, in place."""
-    text = open(path, encoding="utf-8").read()
+def mark_stale(path, style, reason=None):
+    """Patch the producer-status marker in an existing file to FAILED, in place.
+
+    [DIR358J] The html-comment fallback matched only a lowercase LF `<!doctype html>`: on `<!DOCTYPE html>`, CRLF or
+    no doctype nothing changed and the file was rewritten UNSTAMPED, so a stale page read as fresh. Now the doctype
+    match is case-insensitive and CRLF-tolerant, and with no doctype the marker is prepended. Text is read and written
+    with newline="" so the rest of the file stays byte-identical (default text mode turned LF into CRLF on Windows).
+    """
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
     ts = now_iso()
-    marker = f"FAILED (marked stale {ts})"
+    marker = f"FAILED ({reason}; marked stale {ts})" if reason else f"FAILED (marked stale {ts})"
     if style == "frontmatter":
-        if re.search(r"(?m)^producer-status:.*$", text):
-            text = re.sub(r"(?m)^producer-status:.*$", f"producer-status: {marker}", text, count=1)
-        else:
-            m = re.match(r"(?s)^---\n(.*?)\n---\n", text)
+        text, n = re.subn(r"(?m)^producer-status:[^\r\n]*", lambda _: f"producer-status: {marker}", text, count=1)
+        if not n:
+            m = re.match(r"(?s)^---\r?\n(.*?)\r?\n---\r?\n", text)
             if m:
                 text = text[: m.end(1)] + f"\nproducer-status: {marker}" + text[m.end(1) :]
             else:
                 text = f"---\nproducer-status: {marker}\n---\n" + text
     elif style == "html-comment":
-        if re.search(r"(?m)^<!-- producer-status:.*-->$", text):
-            text = re.sub(r"(?m)^<!-- producer-status:.*-->$", f"<!-- producer-status: {marker} -->", text, count=1)
-        else:
-            text = re.sub(r"(?m)^(<!doctype html>\n)", rf"\1<!-- producer-status: {marker} -->\n", text, count=1)
+        line = f"<!-- producer-status: {marker} -->"
+        text, n = re.subn(r"(?m)^<!-- producer-status:[^\r\n]*?-->(?=\r?$)", lambda _: line, text, count=1)
+        if not n:
+            text, n = re.subn(r"(?im)^(<!doctype html\b[^>]*>(\r?\n))",
+                              lambda m: m.group(1) + line + m.group(2), text, count=1)
+        if not n:
+            text = line + "\n" + text  # no doctype: prepend rather than leave the file unstamped
     else:
         raise ValueError(f"unknown style: {style}")
-    open(path, "w", encoding="utf-8").write(text)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
 
 
 def read_status(path, style):
     """Returns the producer-status value (or None) - used by tests."""
-    text = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
     if style == "frontmatter":
-        m = re.search(r"(?m)^producer-status: (.*)$", text)
+        m = re.search(r"(?m)^producer-status: ([^\r\n]*)", text)
     else:
-        m = re.search(r"(?m)^<!-- producer-status: (.*) -->$", text)
+        m = re.search(r"(?m)^<!-- producer-status: ([^\r\n]*?) -->\r?$", text)
     return m.group(1) if m else None
 
 

@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 - **Mechanism:** The quarantined note reader checks a candidate package in isolation with no tool-execution side effects. The synthetic example compares the directory file list against a declared manifest, then verifies each file against its recorded SHA-256 digest.
-- **Workflow tie-in:** Serves as the handoff and audit gate for cross-agent note exchange (see [PLAYBOOKS.md](PLAYBOOKS.md)).
+- **Workflow tie-in:** Serves as the handoff and audit gate for cross-agent note exchange (see [PLAYBOOKS.md](https://github.com/mundaneb3at/ai-starter-kit/blob/master/docs/PLAYBOOKS.md)).
 
 ## `brain-index`
 
@@ -70,7 +70,7 @@ flowchart LR
   - `census.py` — inventories a file tree for reproducible repository snapshots.
   - `threads-build.py` — builds a consolidated thread ledger from converted records.
   - `threads-query.py` — queries the ledger by topic, status, or open items.
-- **Workflow tie-in:** Provides the post-session audit ledger that pairs with receipt-checked routing (see [PLAYBOOKS.md](PLAYBOOKS.md)).
+- **Workflow tie-in:** Provides the post-session audit ledger that pairs with receipt-checked routing (see [PLAYBOOKS.md](https://github.com/mundaneb3at/ai-starter-kit/blob/master/docs/PLAYBOOKS.md)).
 
 ## Cross-Repo Map (Resume-Linked Slugs)
 

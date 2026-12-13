@@ -285,7 +285,7 @@ def write_outputs(args,rows,stats):
            "registry-entries: "+str(stats["registry_entries"]),
            "prompt-estate-files: "+str(stats["prompt_files"]),
            "unknown-count: "+str(unknown),"conflict-count: "+str(conflicts),
-           "producer-status: ok","---","",
+           "producer-status: "+producer_status(stats),"---","",
            "# THREADS",""]
     for topic in sorted(grouped):
         lines += ["## "+topic,"",
@@ -303,6 +303,14 @@ def write_outputs(args,rows,stats):
             "".join(json.dumps(row,sort_keys=True,ensure_ascii=True)+"\n" for row in rows),"\n")
     return unknown,conflicts
 
+def read_errors(stats):
+    """[DIR358J] -> {counter: n} for every *_read_errors counter that fired (catalog / registry / prompt)."""
+    return {k:v for k,v in sorted(stats.items()) if k.endswith("_read_errors") and v}
+
+def producer_status(stats):
+    errs=read_errors(stats)
+    return "FAILED ("+", ".join("%s=%d"%kv for kv in errs.items())+")" if errs else "ok"
+
 def run(args):
     stats=Counter(); sessions=load_catalog(args.catalog,stats); stats["catalog_sessions"]=len(sessions)
     stats["catalog_source_counts"]=dict(Counter(
@@ -310,13 +318,21 @@ def run(args):
     memberships=registry_memberships(args.chests,sessions,stats)
     prompts=prompt_map(args.prompt_estate,stats)
     rows=build_rows(sessions,memberships,prompts)
-    unknown,conflicts=write_outputs(args,rows,stats)
+    errs=read_errors(stats)
+    if errs and args.out and Path(args.out).exists():
+        # [DIR358J] a failed input read used to write a (near-)empty THREADS.md stamped "ok". Keep the last good
+        # body (and --json), stamp it FAILED with the counters, and exit non-zero.
+        producer_stamp.mark_stale(args.out,"frontmatter",reason=", ".join("%s=%d"%kv for kv in errs.items()))
+        unknown=sum(r["state"]=="unknown" for r in rows); conflicts=sum(r["state"]=="conflict" for r in rows)
+    else:
+        unknown,conflicts=write_outputs(args,rows,stats)  # stamped FAILED (<counters>) when errs and no old file
     skipped={key[len("skipped_"):]:value for key,value in sorted(stats.items())
              if key.startswith("skipped_") and value}
     summary={"rows":len(rows),"sessions":len(sessions),"unknown":unknown,
-             "conflicts":conflicts,"skipped_by_reason":skipped}
+             "conflicts":conflicts,"skipped_by_reason":skipped,"read_errors":errs,
+             "producer_status":"FAILED" if errs else "ok"}
     print("SUMMARY: "+json.dumps(summary,sort_keys=True))
-    return 0,summary,rows
+    return (1 if errs else 0),summary,rows
 
 def self_test():
     fixtures=Path(__file__).resolve().parent/"fixtures"
